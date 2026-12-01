@@ -3,7 +3,7 @@ const $ = s => document.querySelector(s);
 const reais = v => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 0, maximumFractionDigits: 0 });
 const semAcento = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const porId = id => PRODUTOS.find(x => x.id === id);
-const filtro = { categoria: "Todos", ordem: "maior" };
+const filtro = { categoria: "Todos", ordem: "maior", video: false };
 let rolagem = 0;        // posição da lista, para voltar ao mesmo ponto
 let naLista = false;
 
@@ -121,7 +121,7 @@ function midiasDe(p) {
 
 const slidesDe = (p, sobDemanda) => midiasDe(p).map((m, i) => `
   <div class="slide">${m.tipo === "video"
-    ? `<video src="${m.src}" poster="${m.capa}" controls playsinline preload="none"></video>`
+    ? `<video src="${m.src}" poster="${m.capa}" controls muted loop playsinline preload="none"></video>`
     : `<button class="ampliar" data-ampliar="${p.id}" data-i="${i}" aria-label="Ampliar foto ${i + 1}"><img src="${m.src}" alt="${p.titulo} - foto ${i + 1}" ${sobDemanda ? 'loading="lazy"' : ""}></button>`}
   </div>`).join("");
 
@@ -155,6 +155,15 @@ document.addEventListener("play", e => {
   document.querySelectorAll("video").forEach(v => { if (v !== e.target) v.pause(); });
 }, true);
 
+// Vídeo que fica visível (pelo menos 60%) toca sozinho e sem som; ao sair de vista, pausa.
+// Navegadores só permitem começar sem toque se o vídeo estiver mudo; o som liga nos controles.
+const reduzMovimento = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const observadorVideo = new IntersectionObserver(entradas => entradas.forEach(({ target: v, isIntersecting }) => {
+  if (!isIntersecting) v.pause();
+  else if (!reduzMovimento) v.play().catch(() => {});
+}), { threshold: 0.6 });
+const observarVideos = raiz => raiz.querySelectorAll("video").forEach(v => observadorVideo.observe(v));
+
 // ----- Modal de fotos -----
 const modal = $("#modal");
 const trilhoModal = $("#modal-trilho");
@@ -171,6 +180,7 @@ function abrirModal(id, inicio) {
   modal.showModal();
   trilhoModal.scrollLeft = inicio * trilhoModal.clientWidth;
   $("#modal-contador").textContent = `${inicio + 1} / ${trilhoModal.children.length}`;
+  observarVideos(modal);
 }
 
 trilhoModal.onscroll = () => acompanhar(trilhoModal, i =>
@@ -188,6 +198,44 @@ modal.addEventListener("keydown", e => {
   if (e.key === "ArrowRight") passar(trilhoModal, 1);
 });
 
+// ----- Compartilhar e copiar o link do anúncio -----
+const urlDe = id => `${location.href.split("#")[0]}#${id}`;
+const ICONES = {
+  compartilhar: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg>',
+  copiar: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+};
+// Só mostra "compartilhar" onde o aparelho tem o menu de compartilhamento (celulares e alguns computadores)
+function botoesLink(p, comTexto) {
+  const botao = (acao, texto) => `<button class="${comTexto ? "" : "icone"}" data-${acao}="${p.id}" aria-label="${texto}" title="${texto}">${ICONES[acao]}${comTexto ? texto : ""}</button>`;
+  return (navigator.share ? botao("compartilhar", "Compartilhar") : "") + botao("copiar", "Copiar link");
+}
+let temporizadorAviso;
+function aviso(texto) {
+  const el = $("#aviso");
+  el.textContent = texto;
+  el.classList.add("visivel");
+  clearTimeout(temporizadorAviso);
+  temporizadorAviso = setTimeout(() => el.classList.remove("visivel"), 2200);
+}
+async function copiarLink(id) {
+  const url = urlDe(id);
+  try { await navigator.clipboard.writeText(url); }
+  catch { // páginas sem acesso à área de transferência: usa o método antigo
+    const campo = document.createElement("textarea");
+    campo.value = url; campo.style.cssText = "position:fixed;opacity:0";
+    document.body.append(campo); campo.select();
+    const ok = document.execCommand("copy");
+    campo.remove();
+    if (!ok) return aviso("Não deu para copiar. Copie o endereço na barra do navegador.");
+  }
+  aviso("Link copiado!");
+}
+async function compartilhar(id) {
+  const p = porId(id);
+  try { await navigator.share({ title: p.titulo, text: `${p.titulo} por ${reais(precoDe(p))}`, url: urlDe(id) }); }
+  catch (e) { if (e.name !== "AbortError") copiarLink(id); } // fechar o menu não é erro
+}
+
 // ----- Telas -----
 function carrosselCard(p) {
   const total = midiasDe(p).length;
@@ -197,6 +245,7 @@ function carrosselCard(p) {
       <button class="seta anterior" data-passo="-1" aria-label="Foto anterior">‹</button>
       <button class="seta proxima" data-passo="1" aria-label="Próxima foto">›</button>
       <span class="posicao">1 / ${total}</span>
+      <div class="atalhos">${botoesLink(p)}</div>
       ${p.video ? '<span class="tem-video">▶ vídeo</span>' : ""}
       ${p.vendido ? '<b class="selo">Vendido</b>' : ""}
     </div>`;
@@ -206,6 +255,7 @@ function lista() {
   const termo = semAcento($("#busca").value.trim());
   const itens = PRODUTOS
     .filter(p => filtro.categoria === "Todos" || p.categoria === filtro.categoria)
+    .filter(p => !filtro.video || p.video)
     .filter(p => semAcento(`${p.titulo} ${p.descricao} ${p.categoria}`).includes(termo))
     .sort((a, b) => !!a.vendido - !!b.vendido || (filtro.ordem === "menor" ? precoDe(a) - precoDe(b) : precoDe(b) - precoDe(a)));
 
@@ -225,6 +275,7 @@ function lista() {
   $("#conteudo").innerHTML = `
     <div class="barra">
       <p><strong>${itens.length}</strong> ${itens.length === 1 ? "anúncio" : "anúncios"} em ${LOCAL}</p>
+      <button class="chip ${filtro.video ? "ativa" : ""}" id="so-video" aria-pressed="${filtro.video}">▶ Só com vídeo</button>
       <label>Ordenar:
         <select id="ordem">
           <option value="maior">Maior preço</option>
@@ -235,6 +286,8 @@ function lista() {
     <div class="grade">${cards || "<p>Nenhum anúncio encontrado.</p>"}</div>`;
   $("#ordem").value = filtro.ordem;
   $("#ordem").onchange = e => { filtro.ordem = e.target.value; lista(); $("#ordem").focus(); };
+  $("#so-video").onclick = () => { filtro.video = !filtro.video; lista(); $("#so-video").focus(); };
+  observarVideos($("#conteudo"));
 }
 
 function botaoContato(p) {
@@ -243,6 +296,52 @@ function botaoContato(p) {
   const msg = encodeURIComponent(`Olá! Tenho interesse no anúncio "${tituloDe(p)}" (${reais(precoDe(p))}). Ainda está disponível?`);
   return `<a class="botao" href="https://wa.me/${WHATSAPP}?text=${msg}" target="_blank" rel="noopener">Chamar no WhatsApp</a>`;
 }
+
+// ----- Esquema de medidas (desenho ilustrativo, fora de escala) -----
+function esquemaSvg(d) {
+  const linha = (x1, y1, x2, y2, c = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${c}"/>`;
+  // Cota: linha com um traço de cada lado
+  const cotaH = (x1, x2, y) => linha(x1, y, x2, y, "cota") + linha(x1, y - 6, x1, y + 6, "cota") + linha(x2, y - 6, x2, y + 6, "cota");
+  const cotaV = (x, y1, y2) => linha(x, y1, x, y2, "cota") + linha(x - 6, y1, x + 6, y1, "cota") + linha(x - 6, y2, x + 6, y2, "cota");
+  const rotuloH = (x, y, nome, valor) => `<text x="${x}" y="${y}" text-anchor="middle"><tspan class="nome">${nome}:</tspan> <tspan class="valor">${valor}</tspan></text>`;
+  // Nomes longos quebram em duas linhas, para caber no desenho
+  const rotuloV = (x, y, nome, valor) => {
+    const i = nome.length > 12 ? nome.lastIndexOf(" ") : -1;
+    const linhas = i > 0 ? [nome.slice(0, i), nome.slice(i + 1)] : [nome];
+    const nomes = linhas.map((l, n) => `<tspan class="nome" x="${x}" dy="${n ? 18 : 0}">${l}</tspan>`).join("");
+    return `<text x="${x}" y="${y}">${nomes}<tspan class="valor" x="${x}" dy="18">${valor}</tspan></text>`;
+  };
+  let corpo, descricao;
+
+  if (d.tipo === "circulo") {
+    corpo = `<circle cx="135" cy="125" r="100" class="peca"/><circle cx="135" cy="125" r="88" class="fino"/>` +
+      cotaH(35, 235, 125).replace('class="cota"', 'class="cota"') + rotuloH(135, 268, "Diâmetro", d.d);
+    descricao = `diâmetro ${d.d}`;
+  } else if (d.tipo === "pendente") {
+    corpo = `<rect x="105" y="14" width="60" height="12" rx="3" class="peca"/>` +
+      linha(115, 26, 60, 190) + linha(135, 26, 135, 200) + linha(155, 26, 210, 190) +
+      `<ellipse cx="135" cy="205" rx="100" ry="30" class="peca"/><ellipse cx="135" cy="205" rx="80" ry="20" class="fino"/>` +
+      cotaV(316, 14, 205) + rotuloV(326, 100, "Altura total", d.a) + cotaH(35, 235, 252) + rotuloH(135, 276, "Diâmetro", d.d);
+    descricao = `diâmetro ${d.d}, altura total ${d.a}`;
+  } else if (d.tipo === "placa") {
+    corpo = `<rect x="105" y="20" width="60" height="200" rx="4" class="peca"/>` +
+      cotaV(316, 20, 220) + rotuloV(326, 108, "Altura", d.a) + cotaH(105, 165, 244) + rotuloH(135, 268, "Largura", d.l);
+    descricao = `altura ${d.a}, largura ${d.l}`;
+  } else {
+    // Caixa em perspectiva: frente, topo e lado, com as arestas escondidas tracejadas
+    corpo = `<polygon points="40,90 104,42 294,42 230,90" class="topo"/>
+      <polygon points="230,90 294,42 294,172 230,220" class="lado"/>
+      <rect x="40" y="90" width="190" height="130" class="peca"/>
+      ${linha(40, 220, 104, 172, "escondida")}${linha(104, 172, 294, 172, "escondida")}${linha(104, 172, 104, 42, "escondida")}
+      ${cotaH(40, 230, 246)}${rotuloH(135, 270, d.rotuloL || "Largura", d.l)}
+      ${cotaV(318, 42, 172)}${rotuloV(328, 100, d.rotuloA || "Altura", d.a)}
+      ${linha(238, 228, 302, 180, "cota")}<text x="302" y="206"><tspan class="nome">Profundidade</tspan><tspan class="valor" x="302" dy="18">${d.p}</tspan></text>`;
+    descricao = `${(d.rotuloL || "largura").toLowerCase()} ${d.l}, ${(d.rotuloA || "altura").toLowerCase()} ${d.a}, profundidade ${d.p}`;
+  }
+  return `<figure class="esquema">${d.nome ? `<figcaption>${d.nome}</figcaption>` : ""}
+    <svg viewBox="0 0 430 290" role="img" aria-label="Esquema de medidas${d.nome ? " - " + d.nome : ""}: ${descricao}">${corpo}</svg></figure>`;
+}
+const esquemas = p => [].concat(p.dim || []).map(esquemaSvg).join("");
 
 function detalhe(p) {
   const midias = midiasDe(p);
@@ -272,13 +371,16 @@ function detalhe(p) {
         ${extra ? `<p class="extra">${extra}</p>` : ""}
         ${botaoCarrinho(p)}
         ${botaoContato(p)}
+        <div class="links">${botoesLink(p, true)}</div>
         <p class="local">💵 Pagamento: ${PAGAMENTO}</p>
         <p class="local">📍 Retirada no bairro ${LOCAL}</p>
       </aside>
       <section class="texto">
         <h3>Descrição</h3><p>${p.descricao}</p>
-        <h3>Medidas</h3><ul>${p.medidas.map(m => `<li>${m}</li>`).join("")}</ul>
-        <h3>Categoria</h3><p>${p.categoria}</p>
+        <h3>Medidas</h3>
+        <div class="medidas"><ul>${p.medidas.map(m => `<li>${m}</li>`).join("")}</ul>
+          <div class="esquemas">${esquemas(p)}<small>Esquema ilustrativo, fora de escala.</small></div></div>
+        <h3>Área da casa</h3><p>${p.categoria}</p>
       </section>
     </article>`;
 
@@ -299,6 +401,7 @@ function detalhe(p) {
     if (e.key === "ArrowRight") passar(trilho, 1);
   };
   marcar(0);
+  observarVideos($("#conteudo"));
 }
 
 function rota() {
@@ -325,7 +428,8 @@ function irParaLista() {
 }
 
 function menu() {
-  const nomes = ["Todos", ...new Set(PRODUTOS.map(p => p.categoria))];
+  // Só mostra áreas que têm algum anúncio
+  const nomes = ["Todos", ...AREAS.filter(area => PRODUTOS.some(p => p.categoria === area))];
   $("#categorias").innerHTML = nomes.map(n =>
     `<button class="${n === filtro.categoria ? "ativa" : ""}">${n}</button>`).join("");
   document.querySelectorAll("#categorias button").forEach(b => b.onclick = () => {
@@ -339,6 +443,10 @@ $("#busca").oninput = irParaLista;
 $("#conteudo").addEventListener("click", e => {
   const botao = e.target.closest("[data-add]");
   if (botao) return alternarItem(botao.dataset.add);
+  const copiar = e.target.closest("[data-copiar]");
+  if (copiar) return copiarLink(copiar.dataset.copiar);
+  const compartilhando = e.target.closest("[data-compartilhar]");
+  if (compartilhando) return compartilhar(compartilhando.dataset.compartilhar);
   const foto = e.target.closest("[data-ampliar]");
   if (foto) return abrirModal(foto.dataset.ampliar, +foto.dataset.i);
   const seta = e.target.closest("[data-passo]");
