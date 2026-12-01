@@ -297,46 +297,66 @@ function botaoContato(p) {
   return `<a class="botao" href="https://wa.me/${WHATSAPP}?text=${msg}" target="_blank" rel="noopener">Chamar no WhatsApp</a>`;
 }
 
-// ----- Esquema de medidas (desenho ilustrativo, fora de escala) -----
+// ----- Esquema de medidas (desenho ilustrativo; as proporções seguem as medidas da peça) -----
+// "1,40 m" -> 140, "85 cm" -> 85
+const emCm = v => { const n = parseFloat(String(v).replace(",", ".")); return /cm/i.test(v) ? n : n * 100; };
 function esquemaSvg(d) {
-  const linha = (x1, y1, x2, y2, c = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${c}"/>`;
+  const linha = (x1, y1, x2, y2, c = "") => `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" class="${c}"/>`;
   // Cota: linha com um traço de cada lado
   const cotaH = (x1, x2, y) => linha(x1, y, x2, y, "cota") + linha(x1, y - 6, x1, y + 6, "cota") + linha(x2, y - 6, x2, y + 6, "cota");
   const cotaV = (x, y1, y2) => linha(x, y1, x, y2, "cota") + linha(x - 6, y1, x + 6, y1, "cota") + linha(x - 6, y2, x + 6, y2, "cota");
-  const rotuloH = (x, y, nome, valor) => `<text x="${x}" y="${y}" text-anchor="middle"><tspan class="nome">${nome}:</tspan> <tspan class="valor">${valor}</tspan></text>`;
+  const rotuloH = (x, y, nome, valor) => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle"><tspan class="nome">${nome}:</tspan> <tspan class="valor">${valor}</tspan></text>`;
   // Nomes longos quebram em duas linhas, para caber no desenho
+  const linhasDe = nome => { const i = nome.length > 12 ? nome.lastIndexOf(" ") : -1; return i > 0 ? [nome.slice(0, i), nome.slice(i + 1)] : [nome]; };
   const rotuloV = (x, y, nome, valor) => {
-    const i = nome.length > 12 ? nome.lastIndexOf(" ") : -1;
-    const linhas = i > 0 ? [nome.slice(0, i), nome.slice(i + 1)] : [nome];
-    const nomes = linhas.map((l, n) => `<tspan class="nome" x="${x}" dy="${n ? 18 : 0}">${l}</tspan>`).join("");
-    return `<text x="${x}" y="${y}">${nomes}<tspan class="valor" x="${x}" dy="18">${valor}</tspan></text>`;
+    const nomes = linhasDe(nome).map((l, n) => `<tspan class="nome" x="${x.toFixed(1)}" dy="${n ? 18 : 0}">${l}</tspan>`).join("");
+    return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}">${nomes}<tspan class="valor" x="${x.toFixed(1)}" dy="18">${valor}</tspan></text>`;
   };
   let corpo, descricao;
 
   if (d.tipo === "circulo") {
     corpo = `<circle cx="135" cy="125" r="100" class="peca"/><circle cx="135" cy="125" r="88" class="fino"/>` +
-      cotaH(35, 235, 125).replace('class="cota"', 'class="cota"') + rotuloH(135, 268, "Diâmetro", d.d);
+      cotaH(35, 235, 125) + rotuloH(135, 268, "Diâmetro", d.d);
     descricao = `diâmetro ${d.d}`;
   } else if (d.tipo === "pendente") {
-    corpo = `<rect x="105" y="14" width="60" height="12" rx="3" class="peca"/>` +
-      linha(115, 26, 60, 190) + linha(135, 26, 135, 200) + linha(155, 26, 210, 190) +
-      `<ellipse cx="135" cy="205" rx="100" ry="30" class="peca"/><ellipse cx="135" cy="205" rx="80" ry="20" class="fino"/>` +
-      cotaV(316, 14, 205) + rotuloV(326, 100, "Altura total", d.a) + cotaH(35, 235, 252) + rotuloH(135, 276, "Diâmetro", d.d);
+    const D = emCm(d.d), A = emCm(d.a);
+    const s = Math.min(230 / D, 190 / A), w = D * s, ry = Math.max(8, w * 0.15);
+    const cx = 135, topo = 20, base = topo + A * s, cy = base - ry, capa = Math.max(26, w * 0.2);
+    corpo = `<rect x="${cx - capa / 2}" y="${topo}" width="${capa}" height="12" rx="3" class="peca"/>` +
+      linha(cx - capa / 3, topo + 12, cx - w / 2 + 6, cy) + linha(cx, topo + 12, cx, cy) + linha(cx + capa / 3, topo + 12, cx + w / 2 - 6, cy) +
+      `<ellipse cx="${cx}" cy="${cy.toFixed(1)}" rx="${(w / 2).toFixed(1)}" ry="${ry.toFixed(1)}" class="peca"/><ellipse cx="${cx}" cy="${cy.toFixed(1)}" rx="${(w / 2 * 0.8).toFixed(1)}" ry="${(ry * 0.65).toFixed(1)}" class="fino"/>` +
+      cotaV(cx + w / 2 + 28, topo, base) + rotuloV(cx + w / 2 + 38, topo + (A * s) / 2 - 27, "Altura total", d.a) +
+      cotaH(cx - w / 2, cx + w / 2, base + 26) + rotuloH(cx, base + 52, "Diâmetro", d.d);
     descricao = `diâmetro ${d.d}, altura total ${d.a}`;
   } else if (d.tipo === "placa") {
-    corpo = `<rect x="105" y="20" width="60" height="200" rx="4" class="peca"/>` +
-      cotaV(316, 20, 220) + rotuloV(326, 108, "Altura", d.a) + cotaH(105, 165, 244) + rotuloH(135, 268, "Largura", d.l);
+    const L = emCm(d.l), A = emCm(d.a);
+    const s = Math.min(200 / A, 200 / L), w = L * s, h = A * s, x = 135 - w / 2, y = 20;
+    corpo = `<rect x="${x.toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="4" class="peca"/>` +
+      cotaV(x + w + 28, y, y + h) + rotuloV(x + w + 38, y + h / 2 - 27, "Altura", d.a) +
+      cotaH(x, x + w, y + h + 24) + rotuloH(135, y + h + 50, "Largura", d.l);
     descricao = `altura ${d.a}, largura ${d.l}`;
   } else {
-    // Caixa em perspectiva: frente, topo e lado, com as arestas escondidas tracejadas
-    corpo = `<polygon points="40,90 104,42 294,42 230,90" class="topo"/>
-      <polygon points="230,90 294,42 294,172 230,220" class="lado"/>
-      <rect x="40" y="90" width="190" height="130" class="peca"/>
-      ${linha(40, 220, 104, 172, "escondida")}${linha(104, 172, 294, 172, "escondida")}${linha(104, 172, 104, 42, "escondida")}
-      ${cotaH(40, 230, 246)}${rotuloH(135, 270, d.rotuloL || "Largura", d.l)}
-      ${cotaV(318, 42, 172)}${rotuloV(328, 100, d.rotuloA || "Altura", d.a)}
-      ${linha(238, 228, 302, 180, "cota")}<text x="302" y="206"><tspan class="nome">Profundidade</tspan><tspan class="valor" x="302" dy="18">${d.p}</tspan></text>`;
-    descricao = `${(d.rotuloL || "largura").toLowerCase()} ${d.l}, ${(d.rotuloA || "altura").toLowerCase()} ${d.a}, profundidade ${d.p}`;
+    // Caixa em perspectiva: frente, topo e lado, com as arestas escondidas tracejadas.
+    // Largura, altura e profundidade usam a mesma escala (a profundidade é encurtada pela perspectiva).
+    const W = emCm(d.l), H = emCm(d.a), P = emCm(d.p);
+    const kx = 0.4, ky = 0.3;
+    const s = Math.min(240 / (W + kx * P), 150 / (H + ky * P));
+    const fw = W * s, fh = H * s, dx = kx * P * s, dy = ky * P * s;
+    const fx = 24 + (240 - fw - dx) / 2, y0 = 24 + (150 - fh - dy) / 2, fy = y0 + dy; // y0: topo do fundo; fy: topo da frente
+    const dir = fx + fw + dx; // borda direita do desenho
+    const pts = a => a.map(p => p.map(n => n.toFixed(1)).join(",")).join(" ");
+    const nomeA = d.rotuloA || "Altura";
+    const yAlt = y0 + Math.max(4, fh / 2 - 27);
+    const fimAlt = yAlt + 18 * (linhasDe(nomeA).length + 1);
+    const yProf = Math.max(fy + fh + 16, fimAlt + 26);
+    corpo = `<polygon points="${pts([[fx, fy], [fx + dx, y0], [fx + dx + fw, y0], [fx + fw, fy]])}" class="topo"/>
+      <polygon points="${pts([[fx + fw, fy], [dir, y0], [dir, y0 + fh], [fx + fw, fy + fh]])}" class="lado"/>
+      <rect x="${fx.toFixed(1)}" y="${fy.toFixed(1)}" width="${fw.toFixed(1)}" height="${fh.toFixed(1)}" class="peca"/>
+      ${linha(fx, fy + fh, fx + dx, y0 + fh, "escondida")}${linha(fx + dx, y0 + fh, dir, y0 + fh, "escondida")}${linha(fx + dx, y0 + fh, fx + dx, y0, "escondida")}
+      ${cotaH(fx, fx + fw, fy + fh + 26)}${rotuloH(fx + fw / 2, fy + fh + 52, d.rotuloL || "Largura", d.l)}
+      ${cotaV(dir + 22, y0, y0 + fh)}${rotuloV(dir + 32, yAlt, nomeA, d.a)}
+      ${linha(fx + fw + 8, fy + fh + 10, dir + 8, y0 + fh + 10, "cota")}<text x="${(dir + 14).toFixed(1)}" y="${yProf.toFixed(1)}"><tspan class="nome">Profundidade</tspan><tspan class="valor" x="${(dir + 14).toFixed(1)}" dy="18">${d.p}</tspan></text>`;
+    descricao = `${(d.rotuloL || "largura").toLowerCase()} ${d.l}, ${nomeA.toLowerCase()} ${d.a}, profundidade ${d.p}`;
   }
   return `<figure class="esquema">${d.nome ? `<figcaption>${d.nome}</figcaption>` : ""}
     <svg viewBox="0 0 430 290" role="img" aria-label="Esquema de medidas${d.nome ? " - " + d.nome : ""}: ${descricao}">${corpo}</svg></figure>`;
@@ -379,7 +399,7 @@ function detalhe(p) {
         <h3>Descrição</h3><p>${p.descricao}</p>
         <h3>Medidas</h3>
         <div class="medidas"><ul>${p.medidas.map(m => `<li>${m}</li>`).join("")}</ul>
-          <div class="esquemas">${esquemas(p)}<small>Esquema ilustrativo, fora de escala.</small></div></div>
+          <div class="esquemas">${esquemas(p)}<small>Desenho proporcional às medidas (a profundidade aparece encurtada).</small></div></div>
         <h3>Área da casa</h3><p>${p.categoria}</p>
       </section>
     </article>`;
