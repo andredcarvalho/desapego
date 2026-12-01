@@ -2,6 +2,8 @@
 // WhatsApp com DDI + DDD, somente números. Ex.: "5531999998888"
 const WHATSAPP = "5531991916791";
 const LOCAL = "Castelo, Belo Horizonte - MG";
+const PAGAMENTO = "Pix ou dinheiro";
+const ACRESCIMO_DE = 0.10; // preço "de" = preço atual + 10%
 
 // ===== ANÚNCIOS =====
 // Para marcar como vendido, acrescente  vendido: true  no anúncio.

@@ -11,6 +11,12 @@ let naLista = false;
 // "conjunto" é o tamanho do conjunto com desconto; "quantidade" é o que ainda resta
 const valorItem = (p, qtd) => p.conjunto && qtd !== p.conjunto ? p.unidade * qtd : p.preco;
 const precoDe = p => valorItem(p, p.quantidade);
+// "De R$ X por R$ Y": o "por" é o preço atual
+const precoDePor = (p, classe) => {
+  const por = precoDe(p);
+  const de = p.vendido ? "" : `<s class="de">De ${reais(Math.round(por * (1 + ACRESCIMO_DE)))}</s>`;
+  return `<div class="${classe}">${de}<strong>${p.vendido ? "" : "<small>por</small> "}${reais(por)}</strong></div>`;
+};
 const tituloDe = p => p.quantidade ? `${p.titulo} (${p.quantidade} un.)` : p.titulo;
 const nomeItem = (p, qtd) => p.quantidade ? `${p.titulo} - ${qtd} un.` : p.titulo;
 
@@ -84,6 +90,7 @@ function verCarrinho() {
         </li>`).join("")}
       </ul>
       <p class="total"><span>Total</span><strong>${reais(total)}</strong></p>
+      <p>💵 Pagamento: <b>${PAGAMENTO}</b></p>
       ${enviar}
       <small>O envio da lista não reserva as peças. A disponibilidade é confirmada na conversa.</small>
     </div>`;
@@ -208,7 +215,7 @@ function lista() {
       <a href="#${p.id}">
       <div class="info">
         <h2>${tituloDe(p)}</h2>
-        <strong>${reais(precoDe(p))}</strong>
+        ${precoDePor(p, "valores")}
         <small>${LOCAL}</small>
       </div>
       </a>
@@ -261,10 +268,11 @@ function detalhe(p) {
       </section>
       <aside>
         <h1>${tituloDe(p)}</h1>
-        <p class="preco">${reais(precoDe(p))}</p>
+        ${precoDePor(p, "preco")}
         ${extra ? `<p class="extra">${extra}</p>` : ""}
         ${botaoCarrinho(p)}
         ${botaoContato(p)}
+        <p class="local">💵 Pagamento: ${PAGAMENTO}</p>
         <p class="local">📍 Retirada no bairro ${LOCAL}</p>
       </aside>
       <section class="texto">

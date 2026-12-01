@@ -97,7 +97,8 @@ aside .add { width: 100%; margin-bottom: 10px; padding: 12px; }
 .vendido .tem-video { display: none; }
 /* Mantém a área da foto quadrada, qualquer que seja o formato da mídia */
 .foto .mini-trilho { position: absolute; inset: 0; }
-.foto .slide img { object-fit: cover; }
+.foto .slide img { top: 0; left: 0; object-fit: cover; } /* sem top/left o botão centraliza e desloca a foto */
+.mini-trilho, #trilho, #modal-trilho { overflow-y: hidden; }
 .foto .slide video { position: absolute; inset: 0; }
 
 /* Celular em pé: busca em linha própria, abaixo do nome e do carrinho */
@@ -128,3 +129,10 @@ body:has(#modal[open]) { overflow: hidden; }
 #modal .slide img, #modal .slide video { width: auto; height: auto; max-width: 100%; max-height: 100%; }
 #modal-link { align-self: center; padding: 12px; text-decoration: underline; }
 #modal-link[hidden] { display: block; visibility: hidden; }
+
+/* Preço de / por */
+.de { display: block; color: var(--suave); font-size: .85rem; }
+.preco { font-weight: 400; }
+.preco strong { font-weight: 700; }
+.preco .de { font-size: 1rem; }
+strong small { font-size: .8rem; font-weight: 400; }
