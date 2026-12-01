@@ -16,9 +16,9 @@ const PRODUTOS = [
     descricao: "Armário feito sob medida em marcenaria, branco com portas em tons de rosa e lilás, e prateleiras internas. Para brinquedos, livros, roupas, sapatos ou material de escritório.",
     medidas: ["Largura: 1,40 m", "Altura: 1,20 m", "Profundidade: 37 cm"],
     fotos: 2, capa: 2, video: true },
-  { id: "banquetas", titulo: "Banquetas altas estofadas caramelo (6 unidades)", preco: 1300, categoria: "Sala e cozinha",
-    unidade: 250, quantidade: 6, // vendidas também por unidade
-    extra: "Unidade: R$ 250,00 · Conjunto com 6: R$ 1.300,00",
+  { id: "banquetas", titulo: "Banquetas altas estofadas caramelo", preco: 1300, categoria: "Sala e cozinha",
+    unidade: 250, conjunto: 6, // preco vale para o conjunto de 6
+    quantidade: 6, // quantas ainda restam: diminua conforme vender
     descricao: "Design moderno, assento e encosto estofados, pés de madeira e apoio metálico para os pés. Ideais para bancadas, cozinhas americanas e áreas gourmet. Vendidas juntas ou separadamente.",
     medidas: ["Largura: 33 cm", "Profundidade: 35 cm", "Altura: 95 cm"],
     fotos: 2, capa: 2, video: true },

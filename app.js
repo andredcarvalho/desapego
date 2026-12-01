@@ -1,8 +1,18 @@
 const $ = s => document.querySelector(s);
-const reais = v => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+// minimumFractionDigits evita erro em navegadores antigos
+const reais = v => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 0, maximumFractionDigits: 0 });
 const semAcento = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const porId = id => PRODUTOS.find(x => x.id === id);
 const filtro = { categoria: "Todos", ordem: "maior" };
-let rolagem = 0;
+let rolagem = 0;        // posição da lista, para voltar ao mesmo ponto
+let naLista = false;
+
+// ----- Preços -----
+// "conjunto" é o tamanho do conjunto com desconto; "quantidade" é o que ainda resta
+const valorItem = (p, qtd) => p.conjunto && qtd !== p.conjunto ? p.unidade * qtd : p.preco;
+const precoDe = p => valorItem(p, p.quantidade);
+const tituloDe = p => p.quantidade ? `${p.titulo} (${p.quantidade} un.)` : p.titulo;
+const nomeItem = (p, qtd) => p.quantidade ? `${p.titulo} - ${qtd} un.` : p.titulo;
 
 // ----- Carrinho: guarda { id: quantidade } no navegador do comprador -----
 let carrinho = {};
@@ -10,31 +20,40 @@ function carregarCarrinho() {
   try { carrinho = JSON.parse(localStorage.getItem("carrinho")) || {}; } catch { carrinho = {}; }
   // Descarta anúncios que saíram do ar ou já foram vendidos
   for (const id in carrinho) {
-    const p = PRODUTOS.find(x => x.id === id);
+    const p = porId(id);
     if (!p || p.vendido) delete carrinho[id];
     else carrinho[id] = Math.min(Math.max(1, carrinho[id] | 0), p.quantidade || 1);
   }
 }
+function atualizarContador() {
+  const n = Object.keys(carrinho).length;
+  $("#total-itens").textContent = n;
+  $("#link-carrinho").setAttribute("aria-label", `Carrinho: ${n} ${n === 1 ? "item" : "itens"}`);
+}
 function salvarCarrinho() {
   try { localStorage.setItem("carrinho", JSON.stringify(carrinho)); } catch {}
-  $("#total-itens").textContent = Object.keys(carrinho).length;
+  atualizarContador();
 }
-// Quem leva todas as unidades paga o preço do conjunto
-const valorItem = (p, qtd) => p.quantidade && qtd < p.quantidade ? p.unidade * qtd : p.preco;
-const nomeItem = (p, qtd) => p.quantidade ? `${p.titulo.replace(/ \(.*\)$/, "")} - ${qtd} un.` : p.titulo;
 
+const textoBotao = id => id in carrinho ? "✓ No carrinho (remover)" : "+ Adicionar ao carrinho";
 function botaoCarrinho(p) {
   if (p.vendido) return "";
-  const dentro = p.id in carrinho;
-  return `<button class="add ${dentro ? "dentro" : ""}" data-add="${p.id}">${dentro ? "✓ No carrinho (remover)" : "+ Adicionar ao carrinho"}</button>`;
+  return `<button class="add ${p.id in carrinho ? "dentro" : ""}" data-add="${p.id}">${textoBotao(p.id)}</button>`;
+}
+// Atualiza os botões sem recriar a página (não interrompe vídeo nem perde o foco)
+function atualizarBotoes() {
+  document.querySelectorAll("button.add").forEach(b => {
+    b.classList.toggle("dentro", b.dataset.add in carrinho);
+    b.textContent = textoBotao(b.dataset.add);
+  });
 }
 
 function verCarrinho() {
-  const itens = Object.entries(carrinho).map(([id, qtd]) => ({ p: PRODUTOS.find(x => x.id === id), qtd }));
+  const itens = Object.entries(carrinho).map(([id, qtd]) => ({ p: porId(id), qtd }));
   const total = itens.reduce((soma, { p, qtd }) => soma + valorItem(p, qtd), 0);
   if (!itens.length) {
     $("#conteudo").innerHTML = `<a class="voltar" href="#">← Voltar aos anúncios</a>
-      <div class="caixa"><h1>Seu carrinho está vazio</h1><p>Adicione as peças de que gostou e envie tudo em uma única mensagem.</p></div>`;
+      <div class="caixa"><h1 tabindex="-1">Seu carrinho está vazio</h1><p>Adicione as peças de que gostou e envie tudo em uma única mensagem.</p></div>`;
     return;
   }
   const mensagem = [
@@ -42,11 +61,14 @@ function verCarrinho() {
     ...itens.map(({ p, qtd }) => `• ${nomeItem(p, qtd)}: ${reais(valorItem(p, qtd))}`),
     "", `Total: ${reais(total)}`, "", "Ainda estão disponíveis?",
   ].join("\n");
+  const enviar = WHATSAPP
+    ? `<a class="botao" href="https://wa.me/${WHATSAPP}?text=${encodeURIComponent(mensagem)}" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>`
+    : '<span class="botao desligado">Contato ainda não configurado</span>';
 
   $("#conteudo").innerHTML = `
     <a class="voltar" href="#">← Continuar vendo anúncios</a>
     <div class="caixa">
-      <h1>Seu carrinho</h1>
+      <h1 tabindex="-1">Seu carrinho</h1>
       <ul class="itens">${itens.map(({ p, qtd }) => `
         <li>
           <a href="#${p.id}"><img src="midia/${p.id}-${p.capa}.jpg" alt=""></a>
@@ -62,23 +84,26 @@ function verCarrinho() {
         </li>`).join("")}
       </ul>
       <p class="total"><span>Total</span><strong>${reais(total)}</strong></p>
-      <a class="botao" href="https://wa.me/${WHATSAPP}?text=${encodeURIComponent(mensagem)}" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>
+      ${enviar}
       <small>O envio da lista não reserva as peças. A disponibilidade é confirmada na conversa.</small>
     </div>`;
   document.querySelectorAll("[data-qtd]").forEach(s => s.onchange = () => {
-    carrinho[s.dataset.qtd] = +s.value; salvarCarrinho(); verCarrinho();
+    const id = s.dataset.qtd;
+    carrinho[id] = +s.value; salvarCarrinho(); verCarrinho();
+    $(`[data-qtd="${id}"]`).focus();
   });
 }
 
-// Adiciona ou remove sem recarregar a página (não interrompe carrossel nem vídeo)
 function alternarItem(id) {
   if (id in carrinho) delete carrinho[id];
-  else carrinho[id] = PRODUTOS.find(x => x.id === id).quantidade || 1; // conjunto completo
+  else carrinho[id] = porId(id).quantidade || 1; // todas as unidades
   salvarCarrinho();
-  if (location.hash === "#carrinho") return verCarrinho();
-  document.querySelectorAll(`[data-add="${id}"]`).forEach(b => b.outerHTML = botaoCarrinho(PRODUTOS.find(x => x.id === id)));
+  if (location.hash !== "#carrinho") return atualizarBotoes();
+  verCarrinho();
+  ($(".remover") || $(".caixa h1")).focus();
 }
 
+// ----- Carrosséis (lista, anúncio e modal usam a mesma lógica) -----
 // A foto de capa vem primeiro, seguida das demais e do vídeo
 function midiasDe(p) {
   const ordem = [p.capa, ...Array.from({ length: p.fotos }, (_, i) => i + 1).filter(n => n !== p.capa)];
@@ -87,31 +112,87 @@ function midiasDe(p) {
   return midias;
 }
 
-function carrosselCard(p) {
-  const midias = midiasDe(p);
-  return `
-    <div class="foto">
-      <div class="mini-trilho">${midias.map((m, i) => `
-        <div class="slide">${m.tipo === "video"
-          ? `<video src="${m.src}" poster="${m.capa}" controls playsinline preload="none"></video>`
-          : `<a href="#${p.id}"><img src="${m.src}" alt="${p.titulo} - foto ${i + 1}" loading="lazy"></a>`}
-        </div>`).join("")}
-      </div>
-      <button class="seta anterior" data-passo="-1" aria-label="Foto anterior">‹</button>
-      <button class="seta proxima" data-passo="1" aria-label="Próxima foto">›</button>
-      <span class="posicao">1 / ${midias.length}</span>
-      ${p.video ? '<span class="tem-video">▶ vídeo</span>' : ""}
-      ${p.vendido ? '<b class="selo">Vendido</b>' : ""}
-    </div>`;
-}
+const slidesDe = (p, sobDemanda) => midiasDe(p).map((m, i) => `
+  <div class="slide">${m.tipo === "video"
+    ? `<video src="${m.src}" poster="${m.capa}" controls playsinline preload="none"></video>`
+    : `<button class="ampliar" data-ampliar="${p.id}" data-i="${i}" aria-label="Ampliar foto ${i + 1}"><img src="${m.src}" alt="${p.titulo} - foto ${i + 1}" ${sobDemanda ? 'loading="lazy"' : ""}></button>`}
+  </div>`).join("");
 
 const slideAtual = trilho => Math.round(trilho.scrollLeft / trilho.clientWidth);
 
-function passarCard(botao) {
-  const trilho = botao.parentElement.querySelector(".mini-trilho");
+// Guarda o destino, para que toques rápidos nas setas não se percam
+function irPara(trilho, i) {
   const total = trilho.children.length;
-  const n = (slideAtual(trilho) + Number(botao.dataset.passo) + total) % total;
+  const n = (i + total) % total;
+  trilho.dataset.alvo = n;
   trilho.scrollTo({ left: n * trilho.clientWidth, behavior: "smooth" });
+}
+const passar = (trilho, passo) =>
+  irPara(trilho, (trilho.dataset.alvo === undefined ? slideAtual(trilho) : +trilho.dataset.alvo) + passo);
+
+// Chama aoMudar(i) quando o slide visível muda, e pausa o vídeo que saiu da tela
+function acompanhar(trilho, aoMudar) {
+  const i = slideAtual(trilho);
+  if (+trilho.dataset.alvo === i) delete trilho.dataset.alvo;
+  trilho.querySelectorAll("video").forEach(v => { if (v.parentElement !== trilho.children[i]) v.pause(); });
+  aoMudar(i);
+}
+// Se a pessoa arrastar com o dedo ou o mouse, o destino antigo deixa de valer
+document.addEventListener("pointerdown", e => {
+  const trilho = e.target.closest?.(".slide")?.parentElement;
+  if (trilho) delete trilho.dataset.alvo;
+}, true);
+
+// Só um vídeo toca por vez
+document.addEventListener("play", e => {
+  document.querySelectorAll("video").forEach(v => { if (v !== e.target) v.pause(); });
+}, true);
+
+// ----- Modal de fotos -----
+const modal = $("#modal");
+const trilhoModal = $("#modal-trilho");
+
+function abrirModal(id, inicio) {
+  const p = porId(id);
+  document.querySelectorAll("video").forEach(v => v.pause());
+  trilhoModal.innerHTML = slidesDe(p);
+  trilhoModal.querySelectorAll(".ampliar").forEach(b => b.replaceWith(b.firstElementChild)); // no modal a foto não é botão
+  $("#modal-titulo").textContent = p.titulo;
+  $("#modal-link").href = `#${p.id}`;
+  $("#modal-link").hidden = location.hash === `#${p.id}`;
+  delete trilhoModal.dataset.alvo;
+  modal.showModal();
+  trilhoModal.scrollLeft = inicio * trilhoModal.clientWidth;
+  $("#modal-contador").textContent = `${inicio + 1} / ${trilhoModal.children.length}`;
+}
+
+trilhoModal.onscroll = () => acompanhar(trilhoModal, i =>
+  $("#modal-contador").textContent = `${i + 1} / ${trilhoModal.children.length}`);
+modal.addEventListener("close", () => { trilhoModal.innerHTML = ""; }); // para o vídeo
+modal.addEventListener("click", e => {
+  const seta = e.target.closest("[data-passo]");
+  if (seta) return passar(trilhoModal, +seta.dataset.passo);
+  // Fecha no X, no link do anúncio ou ao tocar fora da foto
+  if (e.target.closest(".fechar, #modal-link") || e.target.matches(".slide, #modal")) modal.close();
+});
+modal.addEventListener("keydown", e => {
+  if (e.target.matches("video")) return;
+  if (e.key === "ArrowLeft") passar(trilhoModal, -1);
+  if (e.key === "ArrowRight") passar(trilhoModal, 1);
+});
+
+// ----- Telas -----
+function carrosselCard(p) {
+  const total = midiasDe(p).length;
+  return `
+    <div class="foto">
+      <div class="mini-trilho">${slidesDe(p, true)}</div>
+      <button class="seta anterior" data-passo="-1" aria-label="Foto anterior">‹</button>
+      <button class="seta proxima" data-passo="1" aria-label="Próxima foto">›</button>
+      <span class="posicao">1 / ${total}</span>
+      ${p.video ? '<span class="tem-video">▶ vídeo</span>' : ""}
+      ${p.vendido ? '<b class="selo">Vendido</b>' : ""}
+    </div>`;
 }
 
 function lista() {
@@ -119,15 +200,15 @@ function lista() {
   const itens = PRODUTOS
     .filter(p => filtro.categoria === "Todos" || p.categoria === filtro.categoria)
     .filter(p => semAcento(`${p.titulo} ${p.descricao} ${p.categoria}`).includes(termo))
-    .sort((a, b) => !!a.vendido - !!b.vendido || (filtro.ordem === "menor" ? a.preco - b.preco : b.preco - a.preco));
+    .sort((a, b) => !!a.vendido - !!b.vendido || (filtro.ordem === "menor" ? precoDe(a) - precoDe(b) : precoDe(b) - precoDe(a)));
 
   const cards = itens.map(p => `
     <div class="card ${p.vendido ? "vendido" : ""}">
       ${carrosselCard(p)}
       <a href="#${p.id}">
       <div class="info">
-        <h2>${p.titulo}</h2>
-        <strong>${reais(p.preco)}</strong>
+        <h2>${tituloDe(p)}</h2>
+        <strong>${reais(precoDe(p))}</strong>
         <small>${LOCAL}</small>
       </div>
       </a>
@@ -146,44 +227,42 @@ function lista() {
     </div>
     <div class="grade">${cards || "<p>Nenhum anúncio encontrado.</p>"}</div>`;
   $("#ordem").value = filtro.ordem;
-  $("#ordem").onchange = e => { filtro.ordem = e.target.value; lista(); };
+  $("#ordem").onchange = e => { filtro.ordem = e.target.value; lista(); $("#ordem").focus(); };
 }
 
 function botaoContato(p) {
   if (p.vendido) return '<span class="botao desligado">Vendido</span>';
   if (!WHATSAPP) return '<span class="botao desligado">Contato ainda não configurado</span>';
-  const msg = encodeURIComponent(`Olá! Tenho interesse no anúncio "${p.titulo}" (${reais(p.preco)}). Ainda está disponível?`);
+  const msg = encodeURIComponent(`Olá! Tenho interesse no anúncio "${tituloDe(p)}" (${reais(precoDe(p))}). Ainda está disponível?`);
   return `<a class="botao" href="https://wa.me/${WHATSAPP}?text=${msg}" target="_blank" rel="noopener">Chamar no WhatsApp</a>`;
 }
 
 function detalhe(p) {
   const midias = midiasDe(p);
+  const extra = p.conjunto && p.quantidade === p.conjunto
+    ? `Unidade: ${reais(p.unidade)} · Conjunto com ${p.conjunto}: ${reais(p.preco)}`
+    : p.conjunto ? `Unidade: ${reais(p.unidade)}` : p.extra;
 
   $("#conteudo").innerHTML = `
     <a class="voltar" href="#">← Voltar aos anúncios</a>
     <article>
       <section class="galeria">
         <div class="carrossel">
-          <div id="trilho">${midias.map((m, i) => `
-            <div class="slide">${m.tipo === "video"
-              ? `<video src="${m.src}" poster="${m.capa}" controls playsinline preload="none"></video>`
-              : `<a href="${m.src}" target="_blank"><img src="${m.src}" alt="${p.titulo} - foto ${i + 1}"></a>`}
-            </div>`).join("")}
-          </div>
+          <div id="trilho">${slidesDe(p)}</div>
           <button class="seta anterior" aria-label="Anterior">‹</button>
           <button class="seta proxima" aria-label="Próximo">›</button>
           <span id="contador"></span>
         </div>
         <div class="miniaturas">${midias.map((m, i) => `
-          <button data-i="${i}" aria-label="${m.tipo} ${i + 1}">
+          <button data-mini="${i}" aria-label="${m.tipo} ${i + 1}">
             <img src="${m.capa || m.src}" alt="">${m.tipo === "video" ? "<span>▶</span>" : ""}
           </button>`).join("")}
         </div>
       </section>
       <aside>
-        <h1>${p.titulo}</h1>
-        <p class="preco">${reais(p.preco)}</p>
-        ${p.extra ? `<p class="extra">${p.extra}</p>` : ""}
+        <h1>${tituloDe(p)}</h1>
+        <p class="preco">${reais(precoDe(p))}</p>
+        ${extra ? `<p class="extra">${extra}</p>` : ""}
         ${botaoCarrinho(p)}
         ${botaoContato(p)}
         <p class="local">📍 Retirada no bairro ${LOCAL}</p>
@@ -197,49 +276,44 @@ function detalhe(p) {
 
   const trilho = $("#trilho");
   const miniaturas = [...document.querySelectorAll(".miniaturas button")];
-  let atual = 0;
   const marcar = i => {
-    atual = i;
     $("#contador").textContent = `${i + 1} / ${midias.length}`;
     miniaturas.forEach((b, n) => b.classList.toggle("ativa", n === i));
-    // Pausa o vídeo quando ele sai da tela
-    trilho.querySelectorAll("video").forEach(v => { if (v.parentElement !== trilho.children[i]) v.pause(); });
-  };
-  const ir = i => {
-    const n = (i + midias.length) % midias.length;
-    trilho.scrollTo({ left: n * trilho.clientWidth, behavior: "smooth" });
   };
   // Vale para setas, miniaturas, teclado e deslize com o dedo
-  trilho.onscroll = () => {
-    const i = Math.round(trilho.scrollLeft / trilho.clientWidth);
-    if (i !== atual) marcar(i);
-  };
-  $(".anterior").onclick = () => ir(atual - 1);
-  $(".proxima").onclick = () => ir(atual + 1);
-  miniaturas.forEach((b, n) => b.onclick = () => ir(n));
+  trilho.onscroll = () => acompanhar(trilho, marcar);
+  $(".carrossel .anterior").onclick = () => passar(trilho, -1);
+  $(".carrossel .proxima").onclick = () => passar(trilho, 1);
+  miniaturas.forEach((b, n) => b.onclick = () => irPara(trilho, n));
   document.onkeydown = e => {
-    if (e.target.matches("input, select, video")) return;
-    if (e.key === "ArrowLeft") ir(atual - 1);
-    if (e.key === "ArrowRight") ir(atual + 1);
+    if (modal.open || e.target.matches("input, select, video")) return;
+    if (e.key === "ArrowLeft") passar(trilho, -1);
+    if (e.key === "ArrowRight") passar(trilho, 1);
   };
   marcar(0);
 }
 
 function rota() {
+  if (naLista) rolagem = scrollY; // saindo da lista (ou redesenhando): guarda a posição
+  if (modal.open) modal.close();
   document.onkeydown = null;
+  naLista = false;
   if (location.hash === "#carrinho") {
     document.title = "Seu carrinho";
     verCarrinho(); scrollTo(0, 0);
     return;
   }
-  const p = PRODUTOS.find(x => x.id === location.hash.slice(1));
-  document.title = p ? `${p.titulo} - ${reais(p.preco)}` : "Desapego de Mudança - Móveis no Castelo, BH";
+  const p = porId(location.hash.slice(1));
+  document.title = p ? `${p.titulo} - ${reais(precoDe(p))}` : "Desapego de Mudança - Móveis no Castelo, BH";
   if (p) { detalhe(p); scrollTo(0, 0); }
-  else { lista(); scrollTo(0, rolagem); }
+  else { naLista = true; lista(); scrollTo(0, rolagem); }
 }
 
+// Busca ou categoria nova: mostra os resultados desde o começo
 function irParaLista() {
-  if (location.hash.length > 1) location.hash = ""; else lista();
+  rolagem = 0;
+  if (location.hash.length > 1) { naLista = false; location.hash = ""; }
+  else { lista(); scrollTo(0, 0); }
 }
 
 function menu() {
@@ -247,7 +321,9 @@ function menu() {
   $("#categorias").innerHTML = nomes.map(n =>
     `<button class="${n === filtro.categoria ? "ativa" : ""}">${n}</button>`).join("");
   document.querySelectorAll("#categorias button").forEach(b => b.onclick = () => {
-    filtro.categoria = b.textContent; rolagem = 0; menu(); irParaLista();
+    filtro.categoria = b.textContent;
+    document.querySelectorAll("#categorias button").forEach(x => x.classList.toggle("ativa", x === b));
+    irParaLista();
   });
 }
 
@@ -255,21 +331,26 @@ $("#busca").oninput = irParaLista;
 $("#conteudo").addEventListener("click", e => {
   const botao = e.target.closest("[data-add]");
   if (botao) return alternarItem(botao.dataset.add);
+  const foto = e.target.closest("[data-ampliar]");
+  if (foto) return abrirModal(foto.dataset.ampliar, +foto.dataset.i);
   const seta = e.target.closest("[data-passo]");
-  if (seta) return passarCard(seta);
-  if (e.target.closest(".card")) rolagem = scrollY;
+  if (seta) passar(seta.parentElement.querySelector(".mini-trilho"), +seta.dataset.passo);
 });
-// Atualiza o contador do card (setas ou deslize) e pausa o vídeo que saiu da tela
+// Contador dos cards. "scroll" não sobe pela árvore, por isso o true (captura)
 $("#conteudo").addEventListener("scroll", e => {
   const trilho = e.target;
   if (!trilho.classList?.contains("mini-trilho")) return;
-  const i = slideAtual(trilho);
-  trilho.parentElement.querySelector(".posicao").textContent = `${i + 1} / ${trilho.children.length}`;
-  trilho.parentElement.classList.toggle("passou", i > 0);
-  trilho.querySelectorAll("video").forEach(v => { if (v.parentElement !== trilho.children[i]) v.pause(); });
+  acompanhar(trilho, i => {
+    trilho.parentElement.querySelector(".posicao").textContent = `${i + 1} / ${trilho.children.length}`;
+    trilho.parentElement.classList.toggle("passou", i > 0);
+  });
 }, true);
-// Mantém o carrinho igual quando o site está aberto em mais de uma aba
-addEventListener("storage", () => { carregarCarrinho(); salvarCarrinho(); rota(); });
+// Carrinho alterado em outra aba: atualiza sem tirar a pessoa de onde está
+addEventListener("storage", e => {
+  if (e.key !== "carrinho" && e.key !== null) return;
+  carregarCarrinho(); atualizarContador(); atualizarBotoes();
+  if (location.hash === "#carrinho") verCarrinho();
+});
 carregarCarrinho();
 salvarCarrinho();
 addEventListener("hashchange", rota);

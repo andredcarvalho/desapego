@@ -17,6 +17,19 @@
   </header>
   <main id="conteudo"></main>
   <footer>Venda por motivo de mudança · Retirada no local</footer>
+  <dialog id="modal" aria-labelledby="modal-titulo">
+    <div class="modal-topo">
+      <strong id="modal-titulo"></strong>
+      <span id="modal-contador"></span>
+      <button class="fechar" aria-label="Fechar">✕</button>
+    </div>
+    <div class="modal-palco">
+      <div id="modal-trilho"></div>
+      <button class="seta anterior" data-passo="-1" aria-label="Anterior">‹</button>
+      <button class="seta proxima" data-passo="1" aria-label="Próximo">›</button>
+    </div>
+    <a id="modal-link">Ver anúncio completo</a>
+  </dialog>
   <script src="produtos.js"></script>
   <script src="app.js"></script>
 </body>
