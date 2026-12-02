@@ -115,6 +115,7 @@ function alternarItem(id) {
 function midiasDe(p) {
   const ordem = [p.capa, ...Array.from({ length: p.fotos }, (_, i) => i + 1).filter(n => n !== p.capa)];
   const midias = ordem.map(n => ({ tipo: "foto", src: `midia/${p.id}-${n}.jpg` }));
+  if (p.dim) midias.push({ tipo: "foto", src: `midia/${p.id}-medidas.jpg`, medidas: true }); // desenho das medidas, depois das fotos
   if (p.video) midias.push({ tipo: "video", src: `midia/${p.id}-video.mp4`, capa: `midia/${p.id}-video-capa.jpg` });
   return midias;
 }
@@ -122,7 +123,7 @@ function midiasDe(p) {
 const slidesDe = (p, sobDemanda) => midiasDe(p).map((m, i) => `
   <div class="slide">${m.tipo === "video"
     ? `<video src="${m.src}" poster="${m.capa}" controls muted loop playsinline preload="none"></video>`
-    : `<button class="ampliar" data-ampliar="${p.id}" data-i="${i}" aria-label="Ampliar foto ${i + 1}"><img src="${m.src}" alt="${p.titulo} - foto ${i + 1}" ${sobDemanda ? 'loading="lazy"' : ""}></button>`}
+    : `<button class="ampliar" data-ampliar="${p.id}" data-i="${i}" aria-label="Ampliar foto ${i + 1}"><img src="${m.src}" alt="${p.titulo} - ${m.medidas ? "esquema de medidas" : "foto " + (i + 1)}" ${sobDemanda ? 'loading="lazy"' : ""}></button>`}
   </div>`).join("");
 
 const slideAtual = trilho => Math.round(trilho.scrollLeft / trilho.clientWidth);
